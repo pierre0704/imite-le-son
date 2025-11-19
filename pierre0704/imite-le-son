@@ -1,0 +1,615 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Imite-le-son — Multijoueur</title>
+<style>
+  body{font-family:Inter,system-ui,Arial;margin:0;background:#071022;color:#e6eef6;padding:18px}
+  .wrap{max-width:1100px;margin:0 auto}
+  .card{background:linear-gradient(180deg,#07162a,#031020);padding:18px;border-radius:12px;border:1px solid rgba(255,255,255,0.03)}
+  h1{margin:0 0 6px 0}
+  .row{display:flex;gap:8px;align-items:center}
+  input,button,select,textarea{font:inherit}
+  input[type="text"],input[type="file"]{padding:8px;border-radius:8px;border:1px solid rgba(255,255,255,0.06);background:transparent;color:inherit}
+  button{background:#06b6d4;color:#042027;padding:8px 10px;border-radius:8px;border:none;cursor:pointer}
+  button.alt{background:transparent;border:1px solid rgba(255,255,255,0.06);color:#9fb2c6}
+  .small{font-size:13px;color:#9fb2c6}
+  .col{display:flex;flex-direction:column;gap:8px}
+  .area{margin-top:12px;padding:12px;border-radius:8px;background:rgba(255,255,255,0.01)}
+  .players{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px}
+  .playerCard{background:rgba(255,255,255,0.02);padding:8px;border-radius:8px;display:flex;gap:8px;align-items:center}
+  .playerCard img{width:48px;height:48px;border-radius:6px;object-fit:cover}
+  #playerAvatarPreview{width:64px;height:64px;border-radius:8px;object-fit:cover;border:1px solid rgba(255,255,255,0.04)}
+  iframe{border-radius:8px;border:0}
+  .lb-item{display:flex;justify-content:space-between;padding:8px;border-radius:8px;background:rgba(255,255,255,0.02);margin-bottom:6px}
+  .hidden{display:none}
+  .scoreBig{font-size:26px;color:#ffd166}
+  footer{margin-top:14px;font-size:13px;color:#9fb2c6}
+</style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="card">
+      <h1>Imite-le-son — Multijoueur (room code)</h1>
+      <div class="small">Crée une room, partage le code, tous jouent en même temps. Après la lecture, écoutez les imitations et votez.</div>
+
+      <div class="area col" id="setupArea">
+        <div class="row">
+          <input id="nameInput" type="text" placeholder="Ton pseudo (ex : Paul)" />
+          <input id="avatarFile" type="file" accept="image/*" />
+          <button id="useWebcamBtn" class="alt">Webcam</button>
+          <img id="playerAvatarPreview" src="" alt="avatar" class="hidden" />
+        </div>
+        <div class="row">
+          <button id="createRoomBtn">Créer une room</button>
+          <input id="roomCodeInput" type="text" placeholder="Code de room" style="width:160px"/>
+          <button id="joinRoomBtn" class="alt">Rejoindre</button>
+        </div>
+        <div class="small">Ou joins une room existante via son code. Chaque room contient 10 vidéos YouTube (configurables).</div>
+      </div>
+
+      <div class="area hidden" id="lobbyArea">
+        <div style="display:flex;justify-content:space-between;align-items:center">
+          <div>
+            <div class="small">Room :</div>
+            <div id="roomCodeDisplay" style="font-weight:700"></div>
+            <div class="small">Hôte : <span id="hostName"></span></div>
+            <div class="small">Statut : <span id="roomStatus">Attente</span></div>
+          </div>
+          <div style="text-align:right">
+            <div class="small">Ton pseudo</div>
+            <div id="myNameDisplay" style="font-weight:700"></div>
+            <img id="myAvatarDisplay" style="width:64px;height:64px;border-radius:8px;object-fit:cover;margin-top:8px" />
+          </div>
+        </div>
+
+        <h3 style="margin-top:12px">Joueurs</h3>
+        <div id="playersList" class="players"></div>
+
+        <div style="margin-top:12px;display:flex;gap:10px;align-items:center">
+          <button id="startGameBtn">Lancer la partie (hôte)</button>
+          <button id="leaveBtn" class="alt">Quitter la room</button>
+        </div>
+      </div>
+
+      <div class="area hidden" id="gameArea">
+        <div style="display:flex;gap:12px;align-items:flex-start">
+          <div style="flex:1">
+            <div class="small">Vidéo sélectionnée :</div>
+            <div id="videoContainer"></div>
+            <div style="margin-top:8px">
+              <button id="recordBtn">Enregistrer mon imitation</button>
+              <button id="stopRecordBtn" class="alt" disabled>Arrêter</button>
+              <button id="playMyRecBtn" class="alt" disabled>Écouter mon enregistrement</button>
+            </div>
+            <div class="small" style="margin-top:8px">Après la lecture, clique sur "Terminer round" si tu es hôte pour déclencher la phase d'écoute/vote.</div>
+            <div style="margin-top:8px"><button id="endRoundBtn" class="alt">Terminer round (hôte)</button></div>
+          </div>
+
+          <div style="width:320px">
+            <div class="small">Scores / Votes en direct</div>
+            <div id="liveScores"></div>
+            <h4 style="margin-top:12px">Écouter & noter les imitations</h4>
+            <div id="submissionsList"></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="area hidden" id="resultsArea">
+        <h3>Résultats</h3>
+        <div id="resultsList"></div>
+        <div style="margin-top:12px">
+          <button id="nextRoundBtn">Prochain round</button>
+          <button id="endGameBtn" class="alt">Terminer la partie</button>
+        </div>
+      </div>
+
+      <div class="area" id="footerArea">
+        <div class="small">Note technique : YouTube embedded (CORS empêche l'accès direct à l'audio pour calcul automatique). Ici le scoring est réalisé par vote des joueurs (peer voting).</div>
+        <footer>Besoin d'aide pour configurer Firebase ? Je fournis les étapes après le code.</footer>
+      </div>
+    </div>
+  </div>
+
+<!-- Firebase SDKs (CDN) -->
+<script src="https://www.gstatic.com/firebasejs/9.22.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/9.22.2/firebase-database-compat.js"></script>
+
+<script>
+/*
+  INSTRUCTIONS RAPIDES (lire ensuite la section explicative plus bas) :
+  1) Crée un projet Firebase (https://console.firebase.google.com/)
+  2) Active Realtime Database (mode test) et copie sa configuration (apiKey etc.)
+  3) Remplace firebaseConfig ci-dessous par ta config
+  4) Héberge le fichier sur GitHub Pages ou Firebase Hosting
+
+  Fonctionnalités :
+  - create / join room
+  - realtime players list
+  - host picks random YouTube from array (10 items)
+  - synchronized round start via DB timestamp
+  - local recording (MediaRecorder). Each player stocke localement son blob; other players peuvent écouter via upload temporaire en base64 (pratique mais non optimum)
+  - peer voting : chaque joueur écoute chaque soumission et vote 1-10 ; la moyenne devient le score
+*/
+
+/////////////////////// CONFIG FIREBASE - REMPLACER AVEC TON PROJET ///////////////////////
+const firebaseConfig = {
+  apiKey: "REPLACE_ME",
+  authDomain: "REPLACE_ME.firebaseapp.com",
+  databaseURL: "https://REPLACE_ME.firebaseio.com",
+  projectId: "REPLACE_ME",
+  storageBucket: "REPLACE_ME.appspot.com",
+  messagingSenderId: "REPLACE_ME",
+  appId: "REPLACE_ME"
+};
+/////////////////////////////////////////////////////////////////////////////////////////
+
+if(firebaseConfig.apiKey === "REPLACE_ME"){
+  alert("Remplace les valeurs de firebaseConfig dans le script par ta configuration Firebase (voir instructions).");
+}
+
+// init
+firebase.initializeApp(firebaseConfig);
+const db = firebase.database();
+
+// --- Liste de 10 vidéos YouTube françaises (remplace les videoId par les clips que tu veux) ---
+const VIDEO_LIST = [
+  // Remplace les VIDEO_ID_X par de vrais IDs YouTube (ex: 'dQw4w9WgXcQ')
+  "VIDEO_ID_1",
+  "VIDEO_ID_2",
+  "VIDEO_ID_3",
+  "VIDEO_ID_4",
+  "VIDEO_ID_5",
+  "VIDEO_ID_6",
+  "VIDEO_ID_7",
+  "VIDEO_ID_8",
+  "VIDEO_ID_9",
+  "VIDEO_ID_10"
+];
+
+// ---------- UTILS ----------
+function makeRoomCode(len=5){
+  const chars = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
+  let s="";
+  for(let i=0;i<len;i++) s += chars.charAt(Math.floor(Math.random()*chars.length));
+  return s;
+}
+function el(id){ return document.getElementById(id); }
+function nowTs(){ return Date.now(); }
+function base64FromBlob(blob){ return new Promise((res)=> {
+  const r = new FileReader(); r.onload = ()=> res(r.result.split(',')[1]); r.readAsDataURL(blob);
+});}
+
+// ---------- UI nodes ----------
+const setupArea = el('setupArea');
+const lobbyArea = el('lobbyArea');
+const gameArea = el('gameArea');
+const resultsArea = el('resultsArea');
+
+const nameInput = el('nameInput');
+const avatarFile = el('avatarFile');
+const useWebcamBtn = el('useWebcamBtn');
+const playerAvatarPreview = el('playerAvatarPreview');
+
+const createRoomBtn = el('createRoomBtn');
+const roomCodeInput = el('roomCodeInput');
+const joinRoomBtn = el('joinRoomBtn');
+
+const roomCodeDisplay = el('roomCodeDisplay');
+const hostName = el('hostName');
+const roomStatus = el('roomStatus');
+const myNameDisplay = el('myNameDisplay');
+const myAvatarDisplay = el('myAvatarDisplay');
+const playersList = el('playersList');
+const startGameBtn = el('startGameBtn');
+const leaveBtn = el('leaveBtn');
+
+const videoContainer = el('videoContainer');
+const recordBtn = el('recordBtn');
+const stopRecordBtn = el('stopRecordBtn');
+const playMyRecBtn = el('playMyRecBtn');
+const endRoundBtn = el('endRoundBtn');
+
+const liveScores = el('liveScores');
+const submissionsList = el('submissionsList');
+
+const resultsList = el('resultsList');
+const nextRoundBtn = el('nextRoundBtn');
+const endGameBtn = el('endGameBtn');
+
+let localAvatarDataUrl = null;
+let localName = null;
+let localPlayerId = null;
+let currentRoomCode = null;
+let isHost = false;
+let playersRef = null;
+let roomRef = null;
+let playersListener = null;
+let roomListener = null;
+let mediaRecorder = null;
+let currentRecordingBlob = null;
+let recordingsLocal = {}; // {playerId: base64} stored temporary in DB under room/submissions
+let votesLocal = {}; // {submissionId: {voterId: vote}}
+
+///////////////////// AVATAR UPLOAD / WEBCAM /////////////////////
+avatarFile.addEventListener('change', async (e)=>{
+  const f = e.target.files && e.target.files[0];
+  if(!f) return;
+  const fr = new FileReader();
+  fr.onload = ()=> {
+    localAvatarDataUrl = fr.result;
+    playerAvatarPreview.src = localAvatarDataUrl;
+    playerAvatarPreview.classList.remove('hidden');
+  };
+  fr.readAsDataURL(f);
+});
+
+useWebcamBtn.addEventListener('click', async ()=>{
+  try{
+    const stream = await navigator.mediaDevices.getUserMedia({video:true});
+    // show small preview and take snapshot
+    const video = document.createElement('video'); video.autoplay = true; video.srcObject = stream;
+    video.style.width='160px'; video.style.borderRadius='8px';
+    const w = 160, h = 120;
+    const modal = document.createElement('div');
+    modal.style.position='fixed'; modal.style.left='50%'; modal.style.top='50%';
+    modal.style.transform='translate(-50%,-50%)'; modal.style.padding='12px'; modal.style.background='#031520'; modal.style.border='1px solid rgba(255,255,255,0.04)';
+    const snapBtn = document.createElement('button'); snapBtn.textContent='Prendre photo';
+    const cancel = document.createElement('button'); cancel.textContent='Annuler'; cancel.className='alt';
+    modal.appendChild(video); modal.appendChild(document.createElement('br'));
+    modal.appendChild(snapBtn); modal.appendChild(cancel);
+    document.body.appendChild(modal);
+    snapBtn.addEventListener('click', ()=>{
+      const c = document.createElement('canvas'); c.width = w; c.height = h;
+      const ctx = c.getContext('2d'); ctx.drawImage(video,0,0,w,h);
+      localAvatarDataUrl = c.toDataURL('image/jpeg',0.8);
+      playerAvatarPreview.src = localAvatarDataUrl; playerAvatarPreview.classList.remove('hidden');
+      // stop webcam
+      stream.getTracks().forEach(t=>t.stop());
+      document.body.removeChild(modal);
+    });
+    cancel.addEventListener('click', ()=>{ stream.getTracks().forEach(t=>t.stop()); document.body.removeChild(modal);});
+  }catch(e){ alert('Impossible d\'accéder à la webcam : ' + e.message); }
+});
+
+///////////////////// CREATE / JOIN ROOM /////////////////////
+createRoomBtn.addEventListener('click', async ()=>{
+  const name = (nameInput.value || "").trim();
+  if(!name) return alert('Choisis un pseudo.');
+  localName = name;
+  localPlayerId = 'p_' + Math.random().toString(36).slice(2,9);
+  const code = makeRoomCode();
+  currentRoomCode = code;
+  isHost = true;
+
+  // create room object
+  const roomObj = {
+    hostId: localPlayerId,
+    hostName: localName,
+    status: 'waiting',
+    createdAt: nowTs(),
+    videoList: VIDEO_LIST,
+    currentVideo: null,
+    roundState: 'waiting' // waiting | running | voting | finished
+  };
+  roomRef = db.ref('rooms/' + code);
+  await roomRef.set(roomObj);
+  // create player entry
+  playersRef = db.ref(`rooms/${code}/players/${localPlayerId}`);
+  await playersRef.set({name: localName, avatar: localAvatarDataUrl || null, joinedAt: nowTs(), score:0});
+  startListeningRoom(code);
+  showLobby();
+});
+
+joinRoomBtn.addEventListener('click', async ()=>{
+  const code = (roomCodeInput.value || "").trim().toUpperCase();
+  const name = (nameInput.value || "").trim();
+  if(!code) return alert('Colle le code de la room.');
+  if(!name) return alert('Choisis un pseudo.');
+  localName = name;
+  localPlayerId = 'p_' + Math.random().toString(36).slice(2,9);
+  currentRoomCode = code;
+  roomRef = db.ref('rooms/' + code);
+  const snap = await roomRef.once('value');
+  if(!snap.exists()) return alert('Room introuvable.');
+  const room = snap.val();
+  isHost = (room.hostId === localPlayerId); // probably false
+  playersRef = db.ref(`rooms/${code}/players/${localPlayerId}`);
+  await playersRef.set({name: localName, avatar: localAvatarDataUrl || null, joinedAt: nowTs(), score:0});
+  startListeningRoom(code);
+  showLobby();
+});
+
+leaveBtn.addEventListener('click', async ()=>{
+  if(!currentRoomCode || !localPlayerId) return;
+  await db.ref(`rooms/${currentRoomCode}/players/${localPlayerId}`).remove();
+  detachListeners();
+  resetToSetup();
+});
+
+function startListeningRoom(code){
+  roomRef = db.ref('rooms/' + code);
+  // listen players
+  const playersListRef = db.ref(`rooms/${code}/players`);
+  playersListener = playersListRef.on('value', snap => {
+    const val = snap.val() || {};
+    renderPlayers(val);
+  });
+  // listen room changes
+  roomListener = roomRef.on('value', snap => {
+    const room = snap.val();
+    if(!room) { alert('Room supprimée.'); resetToSetup(); return; }
+    renderRoom(room);
+  });
+}
+
+function detachListeners(){
+  if(playersListener && currentRoomCode){
+    db.ref(`rooms/${currentRoomCode}/players`).off('value', playersListener);
+  }
+  if(roomListener && currentRoomCode){
+    db.ref(`rooms/${currentRoomCode}`).off('value', roomListener);
+  }
+  playersListener = null; roomListener = null;
+}
+
+function showLobby(){
+  setupArea.classList.add('hidden');
+  lobbyArea.classList.remove('hidden');
+  myNameDisplay.textContent = localName;
+  myAvatarDisplay.src = localAvatarDataUrl || '';
+}
+
+function resetToSetup(){
+  setupArea.classList.remove('hidden');
+  lobbyArea.classList.add('hidden');
+  gameArea.classList.add('hidden');
+  resultsArea.classList.add('hidden');
+  currentRoomCode = null; isHost = false; localPlayerId = null;
+}
+
+function renderPlayers(playersObj){
+  playersList.innerHTML = '';
+  for(const pid in playersObj){
+    const p = playersObj[pid];
+    const div = document.createElement('div'); div.className='playerCard';
+    const img = document.createElement('img'); img.src = p.avatar || 'data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iNjQiIGhlaWdodD0iNjQiIHhtbG5zPSJ...'; // placeholder
+    const name = document.createElement('div'); name.innerHTML = `<div style="font-weight:600">${p.name}</div><div class="small">Score: ${p.score||0}</div>`;
+    div.appendChild(img); div.appendChild(name);
+    playersList.appendChild(div);
+  }
+}
+
+function renderRoom(room){
+  roomCodeDisplay.textContent = currentRoomCode;
+  hostName.textContent = room.hostName || room.hostId;
+  roomStatus.textContent = room.status || 'waiting';
+  if(room.roundState === 'running'){
+    // show game area and play video
+    showGame(room);
+  } else if(room.roundState === 'voting'){
+    showVotingPhase(room);
+  } else if(room.roundState === 'finished'){
+    showResults(room);
+  } else {
+    // waiting
+    // keep lobby visible
+  }
+}
+
+///////////////////// START GAME (host) /////////////////////
+startGameBtn.addEventListener('click', async ()=>{
+  if(!isHost) return alert('Seul l\'hôte peut lancer la partie.');
+  // pick random sequence of videos (shuffle)
+  const shuffled = VIDEO_LIST.slice().sort(()=>Math.random()-0.5);
+  // initialize rounds data inside room
+  const rounds = shuffled.map(id=>({videoId:id, started:false}));
+  await roomRef.update({status:'running', roundState:'running', rounds: rounds, currentRoundIndex:0});
+  // trigger clients to play first round by setting a start timestamp
+  const startAt = nowTs() + 2000; // 2s to sync
+  await roomRef.update({currentVideoStartAt: startAt, currentVideoId: rounds[0].videoId});
+});
+
+///////////////////// GAME / SYNC VIDEO /////////////////////
+function showGame(room){
+  lobbyArea.classList.add('hidden');
+  gameArea.classList.remove('hidden');
+  resultsArea.classList.add('hidden');
+
+  const vidId = room.currentVideoId;
+  const startAt = room.currentVideoStartAt || nowTs();
+  // render iframe
+  videoContainer.innerHTML = '';
+  const iframe = document.createElement('iframe');
+  iframe.width = 640; iframe.height = 360;
+  iframe.src = `https://www.youtube.com/embed/${vidId}?rel=0&enablejsapi=1`;
+  videoContainer.appendChild(iframe);
+
+  // compute seek offset
+  const offset = Math.floor((Date.now() - startAt) / 1000);
+  // we can't guarantee perfect sync, but we call postMessage when iframe is ready - for simplicity we hope close enough
+  setTimeout(()=> {
+    // attempt to seek using postMessage API (works only if player API can receive it) — best-effort
+    try{
+      iframe.contentWindow.postMessage('{"event":"command","func":"playVideo","args":""}', '*');
+    }catch(e){}
+  }, 1500);
+
+  // prepare submissions list cleared
+  submissionsList.innerHTML = '<div class="small">Enregistre ta tentative, puis clique sur "Terminer round" (hôte) pour entrer en phase d\'écoute/vote.</div>';
+}
+
+///////////////////// RECORDING (client) /////////////////////
+recordBtn.addEventListener('click', async ()=>{
+  try{
+    const stream = await navigator.mediaDevices.getUserMedia({audio:true});
+    mediaRecorder = new MediaRecorder(stream);
+    const chunks = [];
+    mediaRecorder.ondataavailable = e => chunks.push(e.data);
+    mediaRecorder.onstop = async () => {
+      currentRecordingBlob = new Blob(chunks, {type:'audio/webm'});
+      playMyRecBtn.disabled = false;
+      // upload recording into DB as base64 (for demo; for production use Firebase Storage)
+      const b64 = await base64FromBlob(currentRecordingBlob);
+      const submissionRef = db.ref(`rooms/${currentRoomCode}/submissions/${localPlayerId}`);
+      await submissionRef.set({playerId: localPlayerId, name: localName, avatar: localAvatarDataUrl || null, b64: b64, createdAt: nowTs()});
+      alert('Enregistrement sauvegardé pour cette round.');
+    };
+    mediaRecorder.start();
+    recordBtn.disabled = true;
+    stopRecordBtn.disabled = false;
+  }catch(e){ alert('Erreur micro: ' + e.message); }
+});
+
+stopRecordBtn.addEventListener('click', ()=>{
+  if(mediaRecorder && mediaRecorder.state !== 'inactive'){
+    mediaRecorder.stop();
+    mediaRecorder.stream.getTracks().forEach(t=>t.stop());
+  }
+  recordBtn.disabled = false;
+  stopRecordBtn.disabled = true;
+});
+
+playMyRecBtn.addEventListener('click', ()=>{
+  if(!currentRecordingBlob) return alert('Aucune enregistrement.');
+  const url = URL.createObjectURL(currentRecordingBlob);
+  const a = new Audio(url); a.play();
+});
+
+///////////////////// END ROUND (host triggers voting) /////////////////////
+endRoundBtn.addEventListener('click', async ()=>{
+  if(!isHost) return alert('Seul l\'hôte peut terminer la round.');
+  // change room state to voting
+  await roomRef.update({roundState:'voting', status:'voting'});
+  // ensure submissions exist; listeners will show them
+});
+
+///////////////////// VOTING PHASE /////////////////////
+function showVotingPhase(room){
+  // show submissions (pull from DB)
+  submissionsList.innerHTML = '';
+  db.ref(`rooms/${currentRoomCode}/submissions`).once('value').then(snap=>{
+    const subs = snap.val() || {};
+    for(const pid in subs){
+      const s = subs[pid];
+      const div = document.createElement('div'); div.style.border='1px solid rgba(255,255,255,0.03)'; div.style.padding='8px'; div.style.marginBottom='8px'; div.style.borderRadius='6px';
+      div.innerHTML = `<div style="display:flex;gap:8px;align-items:center"><img src="${s.avatar||''}" style="width:48px;height:48px;border-radius:6px;object-fit:cover"/><div><strong>${s.name}</strong><div class="small">submission</div></div></div>`;
+      const audio = new Audio('data:audio/webm;base64,' + s.b64);
+      const playBtn = document.createElement('button'); playBtn.textContent='Écouter'; playBtn.className='alt';
+      playBtn.addEventListener('click', ()=> audio.play());
+      const voteSelect = document.createElement('select'); for(let i=10;i>=1;i--){ const o=document.createElement('option'); o.value=i; o.textContent=i; voteSelect.appendChild(o); }
+      const voteBtn = document.createElement('button'); voteBtn.textContent='Voter'; voteBtn.addEventListener('click', async ()=>{
+        const v = parseInt(voteSelect.value,10);
+        const voteRef = db.ref(`rooms/${currentRoomCode}/votes/${pid}/${localPlayerId}`);
+        await voteRef.set(v);
+        alert('Vote enregistré ('+v+')');
+      });
+      div.appendChild(playBtn); div.appendChild(voteSelect); div.appendChild(voteBtn);
+      submissionsList.appendChild(div);
+    }
+    // compute live scores view
+    updateLiveScores();
+  });
+}
+
+async function updateLiveScores(){
+  const subsSnap = await db.ref(`rooms/${currentRoomCode}/submissions`).once('value');
+  const votesSnap = await db.ref(`rooms/${currentRoomCode}/votes`).once('value');
+  const subs = subsSnap.val() || {};
+  const votes = votesSnap.val() || {};
+  liveScores.innerHTML = '';
+  for(const pid in subs){
+    const name = subs[pid].name;
+    const vmap = votes[pid] || {};
+    const vals = Object.values(vmap || {}).map(x=>Number(x));
+    const avg = vals.length ? (vals.reduce((a,b)=>a+b,0)/vals.length).toFixed(2) : '-';
+    const div = document.createElement('div'); div.className='lb-item';
+    div.innerHTML = `<div>${name}</div><div class="scoreBig">${avg}</div>`;
+    liveScores.appendChild(div);
+  }
+}
+
+///////////////////// LISTEN FOR VOTES/SUBMISSIONS (real-time updates) /////////////////////
+function attachSubmissionsListener(){
+  const subRef = db.ref(`rooms/${currentRoomCode}/submissions`);
+  subRef.on('value', snap=>{
+    // update submissions list if in voting
+    const roomSnap = null;
+    db.ref(`rooms/${currentRoomCode}`).once('value').then(rsnap=>{
+      const room = rsnap.val() || {};
+      if(room.roundState === 'voting') showVotingPhase(room);
+    });
+  });
+  const votesRef = db.ref(`rooms/${currentRoomCode}/votes`);
+  votesRef.on('value', snap=>{
+    updateLiveScores();
+  });
+}
+
+///////////////////// RESULTS /////////////////////
+nextRoundBtn.addEventListener('click', async ()=>{
+  // host decides to go to next round: advance currentRoundIndex
+  if(!isHost) return alert('Seul l\'hôte peut passer au round suivant.');
+  const rSnap = await roomRef.once('value'); const room = rSnap.val();
+  const idx = (room.currentRoundIndex || 0) + 1;
+  if(!room.rounds || idx >= room.rounds.length){
+    // end game
+    await roomRef.update({roundState:'finished', status:'finished'});
+    return;
+  }
+  // clear submissions/votes
+  await db.ref(`rooms/${currentRoomCode}/submissions`).remove();
+  await db.ref(`rooms/${currentRoomCode}/votes`).remove();
+  // set next video and start timestamp
+  const nextVid = room.rounds[idx].videoId;
+  const startAt = nowTs() + 2000;
+  await roomRef.update({currentRoundIndex: idx, currentVideoId: nextVid, currentVideoStartAt: startAt, roundState:'running', status:'running'});
+});
+
+endGameBtn.addEventListener('click', async ()=>{
+  if(!isHost) return alert('Seul l\'hôte peut terminer la partie.');
+  // compute final scores as average of votes across all rounds (left as exercise) - here we simply mark finished
+  await roomRef.update({roundState:'finished', status:'finished'});
+});
+
+function showResults(room){
+  lobbyArea.classList.add('hidden');
+  gameArea.classList.add('hidden');
+  resultsArea.classList.remove('hidden');
+  // compute final scoreboard from votes / submissions - simple approach: for each submission compute avg vote and add to player score
+  db.ref(`rooms/${currentRoomCode}/submissions`).once('value').then(async subsSnap=>{
+    const subs = subsSnap.val() || {};
+    const votesSnap = await db.ref(`rooms/${currentRoomCode}/votes`).once('value');
+    const votes = votesSnap.val() || {};
+    const scores = {};
+    for(const pid in subs){
+      const vmap = votes[pid] || {};
+      const vals = Object.values(vmap||{}).map(x=>Number(x));
+      const avg = vals.length ? (vals.reduce((a,b)=>a+b,0)/vals.length) : 0;
+      scores[pid] = avg;
+    }
+    // render
+    resultsList.innerHTML = '';
+    for(const pid in scores){
+      const div = document.createElement('div'); div.className='lb-item';
+      const name = subs[pid].name || 'Joueur';
+      div.innerHTML = `<div>${name}</div><div class="scoreBig">${scores[pid].toFixed(2)}</div>`;
+      resultsList.appendChild(div);
+    }
+  });
+}
+
+///////////////////// ON JOIN: attach listeners for submissions/votes etc /////////////////////
+(function attachRoomListenersWhenJoined(){
+  // poll when we have currentRoomCode
+  setInterval(()=>{
+    if(currentRoomCode){
+      attachSubmissionsListener();
+    }
+  },3000);
+})();
+
+</script>
+</body>
+</html>
